@@ -68,6 +68,7 @@ def main() -> None:
     )
     trainer.train()
     pool.close()
+    trainer.save_model(f"{args.out}/adapter")
     merged = trainer.model.merge_and_unload()
     merged.save_pretrained(f"{args.out}/merged")
     trainer.processing_class.save_pretrained(f"{args.out}/merged")

@@ -13,12 +13,23 @@ SYSTEM = """You edit CAD parts with build123d (Python). The part is already load
 Write code that leaves the edited part, one valid solid, in `result`. Change only what is asked.
 Everything in build123d is imported. Lengths are mm, coordinates are the part's own.
 
-Useful pieces:
-- Plane(origin=(x, y, z), z_dir=(0, 0, 1)) * Cylinder(radius, height)   # centred on origin
-- Plane(origin=(x, y, z), x_dir=(1, 0, 0), z_dir=(0, 0, 1)) * Box(a, b, c)   # centred on origin
-- a + b joins, a - b cuts, a & b intersects
+Use only these pieces. There is no feature history: you add and cut solids.
+- Plane(origin=(x, y, z), z_dir=(0, 0, 1)) * Cylinder(radius, height)
+- Plane(origin=(x, y, z), x_dir=(1, 0, 0), z_dir=(0, 0, 1)) * Box(a, b, c)   # a along x_dir, c along z_dir
+- result += solid joins, result -= solid cuts
+A placed solid is centred on `origin`, half its height on each side. z_dir is its axis.
+To remove a hole or pocket, add a solid that fills it exactly. To remove a boss, cut it away.
+A cut may run past the outer face of the part, so nothing thin is left behind.
 
-Reply with one ```python block."""
+Example. Edit: "Change the 10 mm hole centred at (5, 0, 0) to diameter 6 mm."
+The hole wall runs along Z from z=-20 to z=0.
+```python
+result = part
+result += Plane(origin=(5, 0, -10), z_dir=(0, 0, 1)) * Cylinder(5, 20)
+result -= Plane(origin=(5, 0, -10), z_dir=(0, 0, 1)) * Cylinder(3, 22)
+```
+
+Reply with one short ```python block that starts with `result = part`. No comments, no explanation."""
 
 
 def user_prompt(faces: str, instruction: str) -> str:
@@ -31,10 +42,16 @@ def messages(faces: str, instruction: str) -> list[dict[str, str]]:
 
 
 def extract_code(reply: str) -> str | None:
-    """The last complete python block, ignoring any reasoning before it."""
+    """The last complete python block, ignoring any reasoning before it.
+
+    Small models often drop a fence. Bare code is accepted: formatting is not the skill under test.
+    """
     reply = reply.rsplit("</think>", 1)[-1]
     blocks = re.findall(r"```(?:python|py)?[ \t]*\n(.*?)```", reply, flags=re.DOTALL)
-    return blocks[-1].strip() if blocks else None
+    if blocks:
+        return blocks[-1].strip()
+    bare = re.sub(r"^```.*$", "", reply, flags=re.MULTILINE).strip()
+    return bare if bare.startswith("result = part") else None
 
 
 def write_task(task, root: Path) -> Path:  # type: ignore[no-untyped-def]
@@ -101,7 +118,10 @@ def score_reply(folder: str, reply: str, iou: bool = False) -> dict:
             return {**zero, "error": f"unusable result: {exc}"}
         scores = _scorer(folder).score(candidate).to_dict()
         if iou:
-            scores["iou"] = volume_iou(folder, out)
+            try:
+                scores["iou"] = volume_iou(folder, out)
+            except Exception:  # noqa: BLE001 - a failed OCC boolean must not end a paid run
+                scores["iou"] = 0.0
         return {**scores, "error": None}
 
 

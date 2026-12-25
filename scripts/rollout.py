@@ -81,7 +81,7 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=8, help="attempts per task; 1 means greedy")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--temperature", type=float, default=0.8)
-    ap.add_argument("--max-tokens", type=int, default=1024)
+    ap.add_argument("--max-tokens", type=int, default=768)
     ap.add_argument("--think", action="store_true", help="let the model reason first (raise --max-tokens)")
     ap.add_argument("--concurrency", type=int, default=32)
     args = ap.parse_args()

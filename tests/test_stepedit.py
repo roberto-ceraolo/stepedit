@@ -101,3 +101,12 @@ def test_iou_barely_notices_the_edit_that_the_reward_requires(tmp_path) -> None:
     untouched = score_reply(folder, reply("result = part"), iou=True)
     assert exact["iou"] == pytest.approx(1, abs=1e-6)
     assert untouched["iou"] > 0.8 and untouched["total"] == 0
+
+
+def test_code_is_found_with_or_without_fences():
+    from stepedit.env import extract_code
+
+    code = "result = part\nresult -= Cylinder(1, 2)"
+    assert extract_code(f"```python\n{code}\n```") == code
+    assert extract_code(code) == extract_code(f"{code}\n```") == extract_code(f"```python\n{code}") == code
+    assert extract_code("I would remove the hole.") is None
