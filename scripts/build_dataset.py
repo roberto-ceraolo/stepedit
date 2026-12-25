@@ -26,7 +26,10 @@ def make(job: tuple[int, bool, str]) -> dict | None:
     task = make_task(seed, held_out=held_out)
     folder = write_task(task, Path(root))
     completion = f"```python\n{task.solution}\n```"
-    if not score_reply(str(folder), completion)["success"]:
+    try:
+        if not score_reply(str(folder), completion)["success"]:
+            return None
+    except ValueError:  # two edits that cancel out: there is nothing to score
         return None
     return {
         "task_id": task.task_id, "folder": str(folder), "level": task.level,
@@ -58,7 +61,7 @@ def main() -> None:
             with (args.out / f"{name}.jsonl").open("w") as f:
                 f.writelines(json.dumps(r) + "\n" for r in rows)
             kinds = Counter(k for r in rows for k in r["kinds"])
-            print(f"{name}: {len(rows)} tasks, {len(made) - len(rows)} dropped (reference below 1)  {dict(kinds)}")
+            print(f"{name}: {len(rows)} tasks, {len(made) - len(rows)} dropped (no change, or reference below 1)  {dict(kinds)}")
 
 
 if __name__ == "__main__":
