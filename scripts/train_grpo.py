@@ -22,6 +22,7 @@ def main() -> None:
     ap.add_argument("--micro-batch", type=int, default=8, help="completions per backward pass")
     ap.add_argument("--steps", type=int, default=300)
     ap.add_argument("--max-tokens", type=int, default=768)
+    ap.add_argument("--save-steps", type=int, default=20, help="keep an adapter every N steps")
     ap.add_argument("--cpu", action="store_true", help="smoke test only: no vLLM")
     args = ap.parse_args()
     total = args.prompts * args.group
@@ -60,8 +61,8 @@ def main() -> None:
             gradient_accumulation_steps=total // args.micro_batch,
             max_completion_length=args.max_tokens, temperature=1.0, mask_truncated_completions=True,
             learning_rate=2e-5, lr_scheduler_type="constant_with_warmup", warmup_steps=5, max_grad_norm=0.5,
-            chat_template_kwargs={"enable_thinking": False}, logging_steps=1, save_steps=50,
-            save_total_limit=2, report_to="none", bf16=not args.cpu, use_cpu=args.cpu,
+            chat_template_kwargs={"enable_thinking": False}, logging_steps=1, save_steps=args.save_steps, save_only_model=True,
+            report_to="none", bf16=not args.cpu, use_cpu=args.cpu,
             gradient_checkpointing=not args.cpu, **vllm,
         ),
         callbacks=[budget],
