@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Two real steps of everything on the rented GPU, before the paid runs.
+# GRPO keeps two copies of the model in memory: a 4B needs far more than 24 GB.
 # Usage: scripts/preflight.sh Qwen/Qwen3.5-4B <usd-per-hour>
 set -euo pipefail
 model=$1 rate=$2

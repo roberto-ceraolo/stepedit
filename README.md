@@ -45,6 +45,9 @@ python scripts/train_grpo.py --model runs/sft/merged  --usd-per-hour 2.09 --max-
 # 3. Serve each checkpoint and repeat step 1 on eval.jsonl and transfer.jsonl (--n 1 is greedy).
 ```
 
+`scripts/pod_gonogo.sh` runs the base measurement and a trainer smoke test unattended on a
+rented pod, prints the results to the log and deletes the pod when done.
+
 `--max-usd` stops the training, not the machine. Shut the pod down yourself.
 
 ## Does the reward matter?
