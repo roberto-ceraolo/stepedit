@@ -14,6 +14,9 @@ def main() -> None:
     ap.add_argument("--out", default="runs/grpo")
     ap.add_argument("--usd-per-hour", type=float, required=True)
     ap.add_argument("--max-usd", type=float, required=True)
+    ap.add_argument("--reward", choices=("faces", "iou"), default="faces",
+                    help="faces: the graded reward. iou: volume IoU, the baseline to beat")
+    ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--prompts", type=int, default=8, help="tasks per step")
     ap.add_argument("--group", type=int, default=8, help="attempts per task")
     ap.add_argument("--micro-batch", type=int, default=8, help="completions per backward pass")
@@ -37,11 +40,11 @@ def main() -> None:
     from trl import GRPOConfig, GRPOTrainer
 
     def geometry(completions, folder, log_metric=None, **_):  # type: ignore[no-untyped-def]
-        scores = pool.score(folder, [c[0]["content"] for c in completions])
+        scores = pool.score(folder, [c[0]["content"] for c in completions], iou=args.reward == "iou")
         if log_metric:
             log_metric("success", sum(s["success"] for s in scores) / len(scores))
             log_metric("runs", sum(s["error"] is None for s in scores) / len(scores))
-        return [s["total"] for s in scores]
+        return [s["iou" if args.reward == "iou" else "total"] for s in scores]
 
     data = load_dataset("json", data_files=args.data, split="train").select_columns(["prompt", "folder"])
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.float32 if args.cpu else torch.bfloat16)
@@ -52,7 +55,7 @@ def main() -> None:
         reward_funcs=geometry, train_dataset=data,
         peft_config=LoraConfig(r=32, lora_alpha=32, target_modules="all-linear", task_type="CAUSAL_LM"),
         args=GRPOConfig(
-            output_dir=args.out, max_steps=args.steps, num_generations=args.group,
+            output_dir=args.out, seed=args.seed, max_steps=args.steps, num_generations=args.group,
             per_device_train_batch_size=args.micro_batch,
             gradient_accumulation_steps=total // args.micro_batch,
             max_completion_length=args.max_tokens, temperature=1.0, mask_truncated_completions=True,

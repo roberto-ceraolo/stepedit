@@ -92,3 +92,12 @@ def test_failures_are_reported(tmp_path, code, expected) -> None:
 def test_code_is_taken_from_the_answer_not_the_reasoning() -> None:
     assert extract_code("<think>```python\nbad\n```</think>\n```python\ngood\n```") == "good"
     assert extract_code("no code") is None
+
+
+def test_iou_barely_notices_the_edit_that_the_reward_requires(tmp_path) -> None:
+    task = make_task(0)
+    folder = str(write_task(task, tmp_path))
+    exact = score_reply(folder, reply(task.solution), iou=True)
+    untouched = score_reply(folder, reply("result = part"), iou=True)
+    assert exact["iou"] == pytest.approx(1, abs=1e-6)
+    assert untouched["iou"] > 0.8 and untouched["total"] == 0

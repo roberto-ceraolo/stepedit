@@ -47,6 +47,19 @@ python scripts/train_grpo.py --model runs/sft/merged  --usd-per-hour 2.09 --max-
 
 `--max-usd` stops the training, not the machine. Shut the pod down yourself.
 
+## Does the reward matter?
+
+Same start, same money, only the reward differs. Compare exact edits (`success`) and
+intact faces (`preserved`) on `eval` and `transfer`, never the training reward itself.
+
+```bash
+python scripts/train_grpo.py --model runs/sft/merged --reward faces --out runs/faces --usd-per-hour 2.09 --max-usd 12
+python scripts/train_grpo.py --model runs/sft/merged --reward iou   --out runs/iou   --usd-per-hour 2.09 --max-usd 12
+```
+
+IoU is what most CAD papers reward. On these tasks the unchanged input already scores
+high on it, so it says little about whether the edit was made.
+
 ## Limits
 
 - Parts are synthetic and simple: planes and cylinders, 3 to 9 features. Good scores here

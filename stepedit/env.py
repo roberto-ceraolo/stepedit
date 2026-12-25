@@ -60,12 +60,33 @@ def _scorer(folder: str):  # type: ignore[no-untyped-def]
     return EditScorer(FacedPart(Path(folder) / "input.step"), FacedPart(Path(folder) / "target.step"))
 
 
-def score_reply(folder: str, reply: str) -> dict:
-    """Reward of one model reply. Failures score 0 and say why in ``error``."""
+@lru_cache(maxsize=64)
+def _target_solid(folder: str):  # type: ignore[no-untyped-def]
+    from build123d import import_step
+
+    return import_step(str(Path(folder) / "target.step"))
+
+
+def volume_iou(folder: str, candidate_step: Path) -> float:
+    """Volume IoU with the target: the usual CAD reward, kept as a baseline."""
+    from build123d import import_step
+
+    target, candidate = _target_solid(folder), import_step(str(candidate_step))
+    common = target.intersect(candidate)
+    shared = sum(s.volume for s in common.solids()) if common else 0.0
+    return min(1.0, shared / (target.volume + candidate.volume - shared))
+
+
+def score_reply(folder: str, reply: str, iou: bool = False) -> dict:
+    """Reward of one model reply. Failures score 0 and say why in ``error``.
+
+    With *iou*, the volume IoU is measured too and returned as ``iou``.
+    """
     from stepedit.faces import FacedPart
     from stepedit.sandbox import run_edit
 
-    zero = {"total": 0.0, "strict": 0.0, "soft": 0.0, "achieved": 0.0, "preserved": 0.0, "success": False}
+    zero = {"total": 0.0, "strict": 0.0, "soft": 0.0, "achieved": 0.0, "preserved": 0.0, "success": False,
+            "iou": 0.0}
     code = extract_code(reply)
     if code is None:
         return {**zero, "error": "no code block"}
@@ -78,7 +99,10 @@ def score_reply(folder: str, reply: str) -> dict:
             candidate = FacedPart(out)
         except RuntimeError as exc:  # exported, but cannot be meshed
             return {**zero, "error": f"unusable result: {exc}"}
-        return {**_scorer(folder).score(candidate).to_dict(), "error": None}
+        scores = _scorer(folder).score(candidate).to_dict()
+        if iou:
+            scores["iou"] = volume_iou(folder, out)
+        return {**scores, "error": None}
 
 
 def _warm() -> None:
@@ -94,8 +118,8 @@ class RewardPool:
         self._pool = ProcessPoolExecutor(
             workers or os.cpu_count(), mp_context=mp.get_context("spawn"), initializer=_warm)
 
-    def score(self, folders: list[str], replies: list[str]) -> list[dict]:
-        return list(self._pool.map(score_reply, folders, replies))
+    def score(self, folders: list[str], replies: list[str], *, iou: bool = False) -> list[dict]:
+        return list(self._pool.map(score_reply, folders, replies, [iou] * len(replies)))
 
     def close(self) -> None:
         self._pool.shutdown()
