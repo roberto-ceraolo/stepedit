@@ -1,0 +1,101 @@
+"""The environment: task files, prompt, and a process pool that scores replies."""
+from __future__ import annotations
+
+import multiprocessing as mp
+import os
+import re
+import tempfile
+from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+
+SYSTEM = """You edit CAD parts with build123d (Python). The part is already loaded as `part`.
+Write code that leaves the edited part, one valid solid, in `result`. Change only what is asked.
+Everything in build123d is imported. Lengths are mm, coordinates are the part's own.
+
+Useful pieces:
+- Plane(origin=(x, y, z), z_dir=(0, 0, 1)) * Cylinder(radius, height)   # centred on origin
+- Plane(origin=(x, y, z), x_dir=(1, 0, 0), z_dir=(0, 0, 1)) * Box(a, b, c)   # centred on origin
+- a + b joins, a - b cuts, a & b intersects
+
+Reply with one ```python block."""
+
+
+def user_prompt(faces: str, instruction: str) -> str:
+    return f"Faces of the part:\n{faces}\n\nEdit: {instruction}"
+
+
+def messages(faces: str, instruction: str) -> list[dict[str, str]]:
+    return [{"role": "system", "content": SYSTEM},
+            {"role": "user", "content": user_prompt(faces, instruction)}]
+
+
+def extract_code(reply: str) -> str | None:
+    """The last complete python block, ignoring any reasoning before it."""
+    reply = reply.rsplit("</think>", 1)[-1]
+    blocks = re.findall(r"```(?:python|py)?[ \t]*\n(.*?)```", reply, flags=re.DOTALL)
+    return blocks[-1].strip() if blocks else None
+
+
+def write_task(task, root: Path) -> Path:  # type: ignore[no-untyped-def]
+    """Write ``input.step`` and ``target.step``; returns the task directory."""
+    from build123d import export_step
+
+    folder = root / task.task_id
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, spec in (("input", task.before), ("target", task.after)):
+        path = folder / f"{name}.step"
+        # Never reuse a file: it may come from an older version of the generator.
+        partial = folder / f".{name}.{os.getpid()}"
+        export_step(spec.build(), str(partial))
+        partial.replace(path)
+    return folder
+
+
+@lru_cache(maxsize=64)
+def _scorer(folder: str):  # type: ignore[no-untyped-def]
+    from stepedit.faces import FacedPart
+    from stepedit.reward import EditScorer
+
+    return EditScorer(FacedPart(Path(folder) / "input.step"), FacedPart(Path(folder) / "target.step"))
+
+
+def score_reply(folder: str, reply: str) -> dict:
+    """Reward of one model reply. Failures score 0 and say why in ``error``."""
+    from stepedit.faces import FacedPart
+    from stepedit.sandbox import run_edit
+
+    zero = {"total": 0.0, "strict": 0.0, "soft": 0.0, "achieved": 0.0, "preserved": 0.0, "success": False}
+    code = extract_code(reply)
+    if code is None:
+        return {**zero, "error": "no code block"}
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "candidate.step"
+        error = run_edit(code, Path(folder) / "input.step", out)
+        if error:
+            return {**zero, "error": error}
+        try:
+            candidate = FacedPart(out)
+        except RuntimeError as exc:  # exported, but cannot be meshed
+            return {**zero, "error": f"unusable result: {exc}"}
+        return {**_scorer(folder).score(candidate).to_dict(), "error": None}
+
+
+def _warm() -> None:
+    for name in ("OMP_NUM_THREADS", "TBB_NUM_THREADS"):
+        os.environ[name] = "1"
+    import stepedit.reward  # noqa: F401
+
+
+class RewardPool:
+    """Scores batches of replies on all cores. Create once, reuse."""
+
+    def __init__(self, workers: int | None = None) -> None:
+        self._pool = ProcessPoolExecutor(
+            workers or os.cpu_count(), mp_context=mp.get_context("spawn"), initializer=_warm)
+
+    def score(self, folders: list[str], replies: list[str]) -> list[dict]:
+        return list(self._pool.map(score_reply, folders, replies))
+
+    def close(self) -> None:
+        self._pool.shutdown()

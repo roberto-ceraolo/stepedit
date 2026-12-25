@@ -1,0 +1,60 @@
+# stepedit
+
+Editing STEP parts as a verifiable RL environment. A model gets the faces of a part
+as text and an instruction ("Move the 9 mm hole by 12 mm in the -Y direction"), and
+writes build123d code. The result is checked face by face against the exact target.
+
+The part has no feature history: the model edits the solid, as it would have to with
+a STEP file from a supplier.
+
+## Reward
+
+`0.4 * soft + 0.6 * strict`, exactly 1 only for an exact edit.
+
+- **strict**: share of faces changed correctly, times the share of other faces intact.
+- **soft**: share of the initial surface error removed, so partial progress counts.
+
+Returning the input unchanged earns 0. Invalid code, several solids or a timeout earn 0.
+
+## Tasks
+
+12 kinds of edit (holes, patterns, counterbores, bosses, pockets, base length) in three levels:
+
+1. one edit, target given by position
+2. rotated part, target named by its size when that is unambiguous
+3. two edits in a row
+
+Splits: `train`, `eval` (same families, new seeds), `transfer` (flanges, never trained on).
+Every task has a reference solution that was executed and earned 1.
+
+## Run it
+
+```bash
+pip install -e ".[train,dev]" && pytest
+python scripts/build_dataset.py --train 4000 --eval 200
+scripts/preflight.sh Qwen/Qwen3.5-4B 0.89
+
+# 1. Is there a signal? Prints GO, NO SIGNAL or TOO EASY.
+vllm serve Qwen/Qwen3.5-4B --max-model-len 8192 &
+python scripts/rollout.py --model Qwen/Qwen3.5-4B --data data/eval.jsonl --out base.jsonl
+
+# 2. Supervised, then RL. Both stop and save when the money is spent.
+python scripts/train_sft.py  --model Qwen/Qwen3.5-4B  --usd-per-hour 0.89 --max-usd 5
+python scripts/train_grpo.py --model runs/sft/merged  --usd-per-hour 2.09 --max-usd 25
+
+# 3. Serve each checkpoint and repeat step 1 on eval.jsonl and transfer.jsonl (--n 1 is greedy).
+```
+
+`--max-usd` stops the training, not the machine. Shut the pod down yourself.
+
+## Limits
+
+- Parts are synthetic and simple: planes and cylinders, 3 to 9 features. Good scores here
+  do not imply good scores on industrial parts. Check CADGenBench editing and neuralCAD-Edit.
+- Exact means within 0.1% of the part diagonal, about 0.2 mm on these parts.
+- The sandbox stops a model from reading the answer. It is not a security boundary:
+  train in a disposable container.
+- The trainers were tested on CPU with a tiny random Qwen3.5. vLLM and real weights
+  have not been, hence the preflight.
+
+`stepedit/faces.py` was first written as a patch for CADGenBench (Apache-2.0).
