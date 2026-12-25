@@ -145,6 +145,9 @@ def _warm() -> None:
     for name in ("OMP_NUM_THREADS", "TBB_NUM_THREADS"):
         os.environ[name] = "1"
     import stepedit.reward  # noqa: F401
+    from stepedit.sandbox import limit_occ_threads
+
+    limit_occ_threads()
 
 
 class RewardPool:

@@ -89,8 +89,11 @@ def main() -> None:
     pool = RewardPool()
     attempts: dict[str, list[dict]] = {}
     with ThreadPoolExecutor(args.concurrency) as threads, args.out.open("w") as out:
-        for row, replies in zip(rows, threads.map(lambda r: sample(args, r), rows)):
-            scores = pool.score([row["folder"]] * len(replies), replies)
+        def attempt(row: dict) -> tuple[list[str], list[dict]]:
+            replies = sample(args, row)
+            return replies, pool.score([row["folder"]] * len(replies), replies)
+
+        for row, (replies, scores) in zip(rows, threads.map(attempt, rows)):
             attempts[row["task_id"]] = scores
             for reply, score in zip(replies, scores):
                 out.write(json.dumps({"task_id": row["task_id"], "level": row["level"], "reply": reply, **score}) + "\n")

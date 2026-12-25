@@ -122,6 +122,13 @@ def _fork_and_wait(code: str, input_step: Path, out_step: Path, wall: float) -> 
     return None
 
 
+def limit_occ_threads() -> None:
+    """One OCC thread per process. By default it starts one per host core, 128 on some pods."""
+    from OCP.OSD import OSD_ThreadPool
+
+    OSD_ThreadPool.DefaultPool_s(1)
+
+
 def _mapped_bytes() -> int:
     return int(Path("/proc/self/statm").read_text().split()[0]) * resource.getpagesize()
 
@@ -137,6 +144,7 @@ def _child(code: str, input_step: Path, out_step: Path, note: Path) -> None:
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, 1)
         os.dup2(devnull, 2)
+        limit_occ_threads()
         part = build123d.import_step(str(input_step))
         resource.setrlimit(resource.RLIMIT_CPU, (CPU_SECONDS, CPU_SECONDS))
         # Address space, not RAM: on a host with many cores the libraries alone map over 6 GB.
