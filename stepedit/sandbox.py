@@ -25,7 +25,7 @@ from pathlib import Path
 
 CPU_SECONDS = 10
 WALL_SECONDS = 20
-MEMORY_BYTES = 4 << 30
+MEMORY_BYTES = 4 << 30  # on top of what the libraries already map
 _FORBIDDEN_NAMES = frozenset({
     "open", "eval", "exec", "compile", "input", "globals", "locals", "vars", "getattr",
     "setattr", "delattr", "breakpoint", "help", "os", "sys", "Path", "Mesher",
@@ -122,6 +122,10 @@ def _fork_and_wait(code: str, input_step: Path, out_step: Path, wall: float) -> 
     return None
 
 
+def _mapped_bytes() -> int:
+    return int(Path("/proc/self/statm").read_text().split()[0]) * resource.getpagesize()
+
+
 def _child(code: str, input_step: Path, out_step: Path, note: Path) -> None:
     exit_code = 1
     try:
@@ -135,7 +139,9 @@ def _child(code: str, input_step: Path, out_step: Path, note: Path) -> None:
         os.dup2(devnull, 2)
         part = build123d.import_step(str(input_step))
         resource.setrlimit(resource.RLIMIT_CPU, (CPU_SECONDS, CPU_SECONDS))
-        resource.setrlimit(resource.RLIMIT_AS, (MEMORY_BYTES, MEMORY_BYTES))
+        # Address space, not RAM: on a host with many cores the libraries alone map over 6 GB.
+        limit = _mapped_bytes() + MEMORY_BYTES
+        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
 
         def importer(name, *args, **kwargs):  # type: ignore[no-untyped-def]
             if name not in _ALLOWED_IMPORTS:

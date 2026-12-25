@@ -43,13 +43,15 @@ def main() -> None:
     ap.add_argument("--eval", type=int, default=200)
     ap.add_argument("--workers", type=int)
     args = ap.parse_args()
+    from stepedit.env import available_cpus
+
     root = (args.out / "steps").resolve()
     splits = {
         "train": [(i, False, str(root)) for i in range(args.train)],
         "eval": [(EVAL_OFFSET + i, False, str(root)) for i in range(args.eval)],
         "transfer": [(EVAL_OFFSET + i, True, str(root)) for i in range(args.eval)],
     }
-    with ProcessPoolExecutor(args.workers, mp_context=get_context("spawn")) as pool:
+    with ProcessPoolExecutor(args.workers or available_cpus(), mp_context=get_context("spawn")) as pool:
         for name, jobs in splits.items():
             made = list(pool.map(make, jobs, chunksize=4))
             rows = [r for r in made if r]

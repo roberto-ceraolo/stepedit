@@ -105,6 +105,22 @@ def score_reply(folder: str, reply: str, iou: bool = False) -> dict:
         return {**scores, "error": None}
 
 
+def available_cpus() -> int:
+    """CPUs this container may use. ``os.cpu_count`` reports the whole host on a rented pod."""
+    n = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    try:  # cgroup v2, then v1
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()
+    except (OSError, ValueError):
+        try:
+            quota = Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us").read_text().strip()
+            period = Path("/sys/fs/cgroup/cpu/cpu.cfs_period_us").read_text().strip()
+        except OSError:
+            return n
+    if quota in ("max", "-1"):
+        return n
+    return max(1, min(n, round(int(quota) / int(period))))
+
+
 def _warm() -> None:
     for name in ("OMP_NUM_THREADS", "TBB_NUM_THREADS"):
         os.environ[name] = "1"
@@ -116,7 +132,7 @@ class RewardPool:
 
     def __init__(self, workers: int | None = None) -> None:
         self._pool = ProcessPoolExecutor(
-            workers or os.cpu_count(), mp_context=mp.get_context("spawn"), initializer=_warm)
+            workers or available_cpus(), mp_context=mp.get_context("spawn"), initializer=_warm)
 
     def score(self, folders: list[str], replies: list[str], *, iou: bool = False) -> list[dict]:
         return list(self._pool.map(score_reply, folders, replies, [iou] * len(replies)))
