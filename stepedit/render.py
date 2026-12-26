@@ -42,7 +42,8 @@ def _mesh(shape):
     return solid, lines
 
 
-def render(step: str | Path, out: str | Path, *, views=VIEWS, columns: int = 2, size: int = 620) -> None:
+def render(step: str | Path, out: str | Path, *, views=VIEWS, columns: int = 2, size: int = 620, points=(), cross: bool = False):
+    """Returns the pixel position of each of *points* in the first view."""
     import vtk
     from build123d import import_step
     from stepedit.real import unify
@@ -88,7 +89,7 @@ def render(step: str | Path, out: str | Path, *, views=VIEWS, columns: int = 2, 
         cam.SetViewUp(*up)
         r.ResetCamera()
         cam.Zoom(1.0)
-        if len(views) > 1:
+        if len(views) > 1 or cross:
             # a small axis cross in the corner, turned like the part
             tri = vtk.vtkRenderer()
             tri.SetViewport(c / columns, 1 - (w + 1) / rows, (c + .24) / columns, 1 - (w + .76) / rows)
@@ -116,6 +117,13 @@ def render(step: str | Path, out: str | Path, *, views=VIEWS, columns: int = 2, 
         else:
             window.AddRenderer(r)
     window.Render()
+    pixels, first = [], window.GetRenderers().GetItemAsObject(0)
+    for p in points:
+        c = vtk.vtkCoordinate()
+        c.SetCoordinateSystemToWorld()
+        c.SetValue(*p)
+        x, y = c.GetComputedDoubleDisplayValue(first)
+        pixels.append((x, rows * size - y))
     grab = vtk.vtkWindowToImageFilter()
     grab.SetInput(window)
     grab.ReadFrontBufferOff()
@@ -123,3 +131,4 @@ def render(step: str | Path, out: str | Path, *, views=VIEWS, columns: int = 2, 
     writer.SetInputConnection(grab.GetOutputPort())
     writer.SetFileName(str(out))
     writer.Write()
+    return pixels

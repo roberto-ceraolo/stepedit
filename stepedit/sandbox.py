@@ -23,17 +23,19 @@ import time
 import traceback
 from pathlib import Path
 
-CPU_SECONDS = 10
-WALL_SECONDS = 20
+CPU_SECONDS = int(os.environ.get("STEPEDIT_CPU_SECONDS", 10))
+WALL_SECONDS = 2 * CPU_SECONDS
 MEMORY_BYTES = 4 << 30  # on top of what the libraries already map
 _FORBIDDEN_NAMES = frozenset({
     "open", "eval", "exec", "compile", "input", "globals", "locals", "vars", "getattr",
     "setattr", "delattr", "breakpoint", "help", "os", "sys", "Path", "Mesher",
 })
-_ALLOWED_IMPORTS = frozenset({"build123d", "math"})
+_ALLOWED_IMPORTS = frozenset({"build123d", "math", "heapq", "itertools", "random"})
 _BUILTINS = ("abs all any bool dict divmod enumerate filter float int isinstance len list map max "
              "min next pow print range reversed round set sorted str sum tuple zip "
-             "Exception ValueError").split()
+             "Exception ValueError frozenset iter next repr slice object type KeyError TypeError IndexError "
+             "hasattr callable divmod hash format complex bytes NotImplementedError ArithmeticError "
+             "ZeroDivisionError StopIteration RuntimeError AssertionError __build_class__").split()
 
 
 def check_code(code: str) -> str | None:
@@ -50,7 +52,8 @@ def check_code(code: str) -> str | None:
         elif isinstance(node, ast.Name):
             bad = [node.id] if _refused(node.id) else []
         elif isinstance(node, ast.Attribute):
-            bad = [node.attr] if _refused(node.attr) else []
+            # one underscore too: the standard library keeps its own `_os` and `_sys` there
+            bad = [node.attr] if _refused(node.attr) or node.attr.startswith("_") else []
         else:
             continue
         if bad:
@@ -133,10 +136,21 @@ def _mapped_bytes() -> int:
     return int(Path("/proc/self/statm").read_text().split()[0]) * resource.getpagesize()
 
 
+def _printer(path: Path):  # type: ignore[no-untyped-def]
+    log = path.open("w")
+
+    def show(*args, sep=" ", end="\n", **_):  # type: ignore[no-untyped-def]
+        if log.tell() < 20000:
+            log.write(sep.join(map(str, args)) + end)
+            log.flush()
+    return show
+
+
 def _child(code: str, input_step: Path, out_step: Path, note: Path) -> None:
     exit_code = 1
     try:
         import builtins
+        import importlib
         import math
 
         import build123d
@@ -154,11 +168,14 @@ def _child(code: str, input_step: Path, out_step: Path, note: Path) -> None:
         def importer(name, *args, **kwargs):  # type: ignore[no-untyped-def]
             if name not in _ALLOWED_IMPORTS:
                 raise ImportError(name)
-            return {"build123d": build123d, "math": math}[name]
+            return build123d if name == "build123d" else importlib.import_module(name)
 
         scope = {k: v for k, v in vars(build123d).items() if not k.startswith("_") and not _refused(k)}
+        scope["__name__"] = "edit"
         scope["__builtins__"] = {**{n: getattr(builtins, n) for n in _BUILTINS}, "__import__": importer}
         scope.update(part=part, math=math)
+        if os.environ.get("STEPEDIT_PRINTS"):  # a model that iterates may read what its code prints
+            scope["print"] = scope["__builtins__"]["print"] = _printer(out_step.with_suffix(".txt"))
         exec(compile(code, "<edit>", "exec"), scope)  # noqa: S102
         result = scope.get("result")
         if result is None:
@@ -174,7 +191,7 @@ def _child(code: str, input_step: Path, out_step: Path, note: Path) -> None:
         last = traceback.extract_tb(exc.__traceback__)
         line = next((f.lineno for f in reversed(last) if f.filename == "<edit>"), None)
         where = f" (line {line})" if line else ""
-        note.write_text(f"{type(exc).__name__}: {str(exc)[:300]}{where}")
+        note.write_text(f"{type(exc).__name__}: {str(exc)[:6000]}{where}")
     finally:
         os._exit(exit_code)
 
