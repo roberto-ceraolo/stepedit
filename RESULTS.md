@@ -138,13 +138,28 @@ and no information (`retry`). The target was never shown. No model was trained o
 The model mostly repeats itself: valid but wrong edits came back unchanged 75 to 92% of the time. This
 says that feedback does not work without training for it, not that it cannot work.
 
-This part cost about $3 on one RTX 4090.
+**On real parts the frontier model holds up.** 50 edits on parts from the ABC dataset (18 to 80 faces, with
+rounds, chamfers and slanted faces): resize, move, delete or chamfer holes, extrude a flat face, remove or
+change fillets; 22 tasks combine two edits. The kernel builds each target. Claude Opus 5.6, one attempt, no
+tools, solves **47 of 50** (94%, exact 95% interval 83 to 99). All three failures were read:
+
+- one reply gave a second, optional code block and the scorer takes the last one; its first block is exact;
+- one task is ambiguous: "the hole" was the wide part of a stepped hole, and the model moved both parts;
+- one is a real mistake: fillets removed and a face extruded, with other faces damaged.
+
+So single edits described in text, with a full list of faces, are close to solved for a frontier model, on real
+parts too. No small model was measured on them. This says nothing about edits that need intent, a picture
+or an assembly. Faces thinner than the tolerance are not scored here, and the prompt gives 4 decimals.
+
+This part cost about $3 on one RTX 4090, plus under $1 of CPU time for the real parts.
 
 ```bash
 python scripts/build_dataset.py --out data16k --train 16000 --eval 200
 python scripts/train_sft.py --model Qwen/Qwen3.5-4B --data data16k/train.jsonl --out runs/sft16k \
   --usd-per-hour 0.89 --max-usd 2.8 --save-steps 250
 python scripts/two_turns.py --model m --data data16k/eval.jsonl --out two.jsonl
+python scripts/build_real.py --picks scripts/real_picks.json --out real   # needs pyarrow, fsspec, aiohttp
+python scripts/score_real.py --data real/real.jsonl --replies replies.jsonl --out scored.jsonl
 ```
 
 ## Setup
