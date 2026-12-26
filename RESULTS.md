@@ -1,11 +1,12 @@
 # Results: does a better geometric reward train a better editor?
 
-Run on 25-26 December 2026. Model: Qwen3.5-4B with a LoRA adapter.
+Run on 25 and 26 December 2026. Model: Qwen3.5-4B with a LoRA adapter.
 
 **Short answer.** Slightly, and not proven. From the same start, GRPO with the face-level reward
 (`faces`) ended 1.2 points above GRPO with volume IoU on `eval` and 1.7 on `transfer`. The sign is the
 same for both seeds, but two seeds are an indication, not proof. Both rewards improved the model by
-10 to 13 points, and neither reached plain SFT on all the data, which is the best model here.
+10 to 13 points, and neither reached plain SFT on all the data. A later SFT on four times the data is the best model here
+(see the follow-up), and a frontier model solves nearly every task without training.
 
 ## Scores
 
@@ -98,6 +99,54 @@ is unknown. The likely cause is a rate too high with no KL term (entropy fell to
 second round, reported above, used 5e-6 for both rewards, chosen after seeing the collapse and before
 any measurement of the second round. None of its four runs collapsed.
 
+## Follow-up, 26 December: more data, a frontier model, a second turn
+
+**Four times the data beat everything above.** Same SFT recipe on 15,995 tasks (1,000 steps, one seed).
+Claude Opus 5.6 got the same prompt, one attempt per task, no tools, default thinking.
+
+| success %, one attempt per task | eval | transfer |
+|---|---|---|
+| SFT, 4k tasks | 81.5 [76.0, 87.0] | 69.3 [62.8, 75.4] |
+| **SFT, 16k tasks** | **95.5 [92.5, 98.0]** | **74.4 [67.8, 80.4]** |
+| Claude Opus 5.6, no training | 100 (200 of 200) | 94.5 [91.0, 97.5] |
+
+With 8 attempts at temperature 0.8, 16k minus 4k is +15.8 [+11.8, +19.9] on `eval` (78.1 to 93.9) and
++8.0 [+4.5, +11.7] on `transfer` (66.2 to 74.2). For one attempt on `transfer` it is +5.0 [-0.5, +10.6].
+
+- **A frontier model already solves this benchmark**, so it measures how close a small model gets, not an
+  open problem. The 4B nearly closes the gap on families it trained on, and not on a new one.
+- 16k tasks means both more data and four times the steps; the two effects were not separated.
+- Opus ran through Claude Code with the system prompt replaced, not at a fixed temperature.
+
+**Defect found: the prompt hides a decimal.** The face list rounds to 2 decimals, but some flanges have
+coordinates with 3. A plug placed at the rounded position leaves slivers and the edit is not exact. In 15
+of 199 `transfer` tasks a needed decimal appears nowhere in the prompt. All 11 Opus failures use a
+coordinate off by a rounding. `eval` is not affected. Without those 15 tasks, one attempt gives 73.4
+(4k), 79.3 (16k) and 98.4 (Opus). The order of the models in every table above does not change.
+
+**A second turn did not help.** After each first attempt (4 per task) the model got a second turn, either
+with the kernel's error or the faces that appeared and disappeared (`feedback`), or with the same request
+and no information (`retry`). The target was never shown. No model was trained on two turns.
+
+| success % | first | retry | feedback | feedback - retry |
+|---|---|---|---|---|
+| 4k, eval | 78.1 | 76.5 | 77.9 | +1.4 [+0.1, +2.9] |
+| 4k, transfer | 66.2 | 65.6 | 66.6 | +1.0 [+0.0, +2.1] |
+| 16k, eval | 93.5 | 93.1 | 92.0 | -1.1 [-2.4, -0.2] |
+| 16k, transfer | 74.1 | 73.4 | 71.5 | -1.9 [-3.5, -0.5] |
+
+The model mostly repeats itself: valid but wrong edits came back unchanged 75 to 92% of the time. This
+says that feedback does not work without training for it, not that it cannot work.
+
+This part cost about $3 on one RTX 4090.
+
+```bash
+python scripts/build_dataset.py --out data16k --train 16000 --eval 200
+python scripts/train_sft.py --model Qwen/Qwen3.5-4B --data data16k/train.jsonl --out runs/sft16k \
+  --usd-per-hour 0.89 --max-usd 2.8 --save-steps 250
+python scripts/two_turns.py --model m --data data16k/eval.jsonl --out two.jsonl
+```
+
 ## Setup
 
 - **Data:** 3,998 training tasks. sha256 of the splits: train `ccf461bb`, eval `3976ce28`.
@@ -151,5 +200,6 @@ bill when this was written; the last hour of the A100s is computed from their ra
 - Two seeds, one model, one starting point, 200 steps. A longer run could separate the rewards or not.
 - The learning rate was not tuned per reward. The first round shows that it can reverse the order.
 - The reward only sees geometry, so `faces` is close to the metric `success`. That favours it by design.
-- No frontier model was measured on these tasks, so there is no claim about how this model compares.
+- The benchmark is too easy for frontier models, and `transfer` scores are slightly low because of the
+  rounded coordinates (see the follow-up).
 - Replies generated during GRPO training were not saved; those from every measurement were.

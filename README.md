@@ -64,7 +64,8 @@ IoU is what most CAD papers reward. On these tasks the unchanged input already s
 high on it, so it says little about whether the edit was made.
 
 **Measured:** `faces` ended 1 to 2 points above `iou` on two seeds, an indication and not proof.
-SFT alone took Qwen3.5-4B from 3% to 78% exact edits. Numbers and limits in [RESULTS.md](RESULTS.md).
+SFT alone took Qwen3.5-4B from 3% to 78% exact edits with 4k tasks and to 94% with 16k.
+Claude Opus 5.6 solves nearly all of these tasks without training: the benchmark is easy. Numbers and limits in [RESULTS.md](RESULTS.md).
 
 ## Limits
 
