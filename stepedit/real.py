@@ -496,4 +496,8 @@ def score(folder: str, reply: str) -> dict:
         if error:
             return {**zero, "error": error}
         scorer = EditScorer(load(Path(folder) / "input.step"), load(Path(folder) / "target.step"))
-        return {**scorer.score(load(out)).to_dict(), "error": None}
+        try:
+            candidate = load(out)
+        except RuntimeError as exc:  # exported, but cannot be meshed
+            return {**zero, "error": f"unusable result: {exc}"}
+        return {**scorer.score(candidate).to_dict(), "error": None}

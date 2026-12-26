@@ -147,11 +147,31 @@ tools, solves **47 of 50** (94%, exact 95% interval 83 to 99). All three failure
 - one task is ambiguous: "the hole" was the wide part of a stepped hole, and the model moved both parts;
 - one is a real mistake: fillets removed and a face extruded, with other faces damaged.
 
-So single edits described in text, with a full list of faces, are close to solved for a frontier model, on real
-parts too. No small model was measured on them. This says nothing about edits that need intent, a picture
-or an assembly. Faces thinner than the tolerance are not scored here, and the prompt gives 4 decimals.
+**Requests as a designer would write them did not break it either.** For 24 of these parts the request names
+no coordinates and no current sizes ("the middle bearing becomes a 608", "the heads of the three screws stand
+1 mm proud, deepen their counterbores"). Opus answered once per condition: six pictures only, face list only,
+or both. It got **24 of 24 in all three** (exact 95% interval 86 to 100 for each). With pictures only, the code
+it writes measures the part. The requests were written by Claude, the same kind of model that was tested, each
+with one intended reading, and most concern holes. Real requests may be vaguer and harder.
 
-This part cost about $3 on one RTX 4090, plus under $1 of CPU time for the real parts.
+**The small model carries over only to what it was taught.** The same 50 edits, success % over 8 attempts:
+
+| model | prompt | all 50 | 18 with only resize, move or delete a hole | other 32 |
+|---|---|---|---|---|
+| untrained 4B | training format | 0.2 | 0.7 | 0 |
+| **SFT 16k** | training format | **19.2 [9.2, 30.8]** | **53.5 [31.2, 75.7]** | 0 |
+| SFT 16k | real-part format | 1.8 [0.0, 5.2] | 4.9 [0.0, 14.6] | 0 |
+| Claude Opus 5.6, one attempt | real-part format | 94.0 [86.0, 100.0] | 88.9 | 96.9 |
+
+- Synthetic training does transfer to real geometry for familiar edits, from about 0 to about half.
+- It gives nothing on fillets, chamfers and face extrusion, which it never saw, and it breaks when the prompt
+  changes. The training format also rounds to 2 decimals, which costs some of the hole tasks.
+- The two formats differ in more than wording: only the real one lists arcs properly and allows all of build123d.
+
+So local edits with a clear target are close to solved for a frontier model, on real parts too. This says nothing
+about vague requests, assemblies or design trade-offs. Faces thinner than the tolerance are not scored here, and the prompt gives 4 decimals.
+
+This part cost about $3 on one RTX 4090, plus about $1 for the real parts.
 
 ```bash
 python scripts/build_dataset.py --out data16k --train 16000 --eval 200
@@ -159,6 +179,7 @@ python scripts/train_sft.py --model Qwen/Qwen3.5-4B --data data16k/train.jsonl -
   --usd-per-hour 0.89 --max-usd 2.8 --save-steps 250
 python scripts/two_turns.py --model m --data data16k/eval.jsonl --out two.jsonl
 python scripts/build_real.py --picks scripts/real_picks.json --out real   # needs pyarrow, fsspec, aiohttp
+python scripts/build_intent.py --real real --out intent                 # needs a display, Xvfb is enough
 python scripts/score_real.py --data real/real.jsonl --replies replies.jsonl --out scored.jsonl
 ```
 
