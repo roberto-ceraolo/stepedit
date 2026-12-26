@@ -63,6 +63,9 @@ python scripts/train_grpo.py --model runs/sft/merged --reward iou   --out runs/i
 IoU is what most CAD papers reward. On these tasks the unchanged input already scores
 high on it, so it says little about whether the edit was made.
 
+**Measured:** `faces` ended 1 to 2 points above `iou` on two seeds, an indication and not proof.
+SFT alone took Qwen3.5-4B from 3% to 78% exact edits. Numbers and limits in [RESULTS.md](RESULTS.md).
+
 ## Limits
 
 - Parts are synthetic and simple: planes and cylinders, 3 to 9 features. Good scores here
@@ -70,7 +73,5 @@ high on it, so it says little about whether the edit was made.
 - Exact means within 0.1% of the part diagonal, about 0.2 mm on these parts.
 - The sandbox stops a model from reading the answer. It is not a security boundary:
   train in a disposable container.
-- The trainers were tested on CPU with a tiny random Qwen3.5. vLLM and real weights
-  have not been, hence the preflight.
 
 `stepedit/faces.py` was first written as a patch for CADGenBench (Apache-2.0).
