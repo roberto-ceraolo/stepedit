@@ -138,7 +138,7 @@ and no information (`retry`). The target was never shown. No model was trained o
 The model mostly repeats itself: valid but wrong edits came back unchanged 75 to 92% of the time. This
 says that feedback does not work without training for it, not that it cannot work.
 
-**On real parts the frontier model holds up.** 50 edits on parts from the ABC dataset (18 to 80 faces, with
+**On real parts the frontier model holds up.** 50 edits on parts from the ABC dataset (18 to 75 faces, with
 rounds, chamfers and slanted faces): resize, move, delete or chamfer holes, extrude a flat face, remove or
 change fillets; 22 tasks combine two edits. The kernel builds each target. Claude Opus 5.6, one attempt, no
 tools, solves **47 of 50** (94%, exact 95% interval 83 to 99). All three failures were read:
