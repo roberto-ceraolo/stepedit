@@ -4,7 +4,7 @@ Claude Opus 5.6, default effort, December 2026. The tasks were written by a Clau
 as a limit only if the task has a verified solution, it repeats in at least 4 of 5 attempts, it survives
 tools (run code, see the result, never told if it is right), and reading it shows no fault in the task.
 
-## Result: one confirmed failure in 84 usable tasks
+## Result: one confirmed failure in 114 usable tasks
 
 | tasks, one attempt, no tools | solved |
 |---|---|
@@ -16,6 +16,7 @@ tools (run code, see the result, never told if it is right), and reading it show
 | D, harder: 60 edits in a row | 5 of 5 |
 | A, harder: 70 to 143 faces | 6 of 7, one more task void |
 | E. fill the 3 holes ringed in red on a screenshot, among 10 to 125 holes | 27 of 27, four more tasks void |
+| F. drawings made to test the one failure: 2, 4 or 8 overlapping pairs of slanted prisms | 30 of 30 |
 
 - The two failures in the first four rows were slips: repeated five times each, 9 of 10 attempts passed.
 - Passing answers of A, B and D (first level) were compared with the target again by volume, or volume and area;
@@ -30,7 +31,19 @@ give a single solid; the ones compared in detail share one error. Two slanted sh
 ends 50 mm before the other in depth, which a line that stops 13 pixels early in the top view shows. The model extends
 both to the same depth. With tools it ran its code once or twice, compared "by eye", and reported the part as rebuilt.
 
-One part is a lead, not a measured weakness. The guess to test: overlapping shapes whose depth must be read from another view.
+## The guess about it, tested and dropped
+
+The guess was that the model misses depth when shapes overlap in one view and the depth is only in another. Family F
+tests just that: 3, 5 or 8 slanted prisms on a plate, all ending at different depths, with 2, 4 or 8 overlapping pairs
+in the front view, ten parts each. **30 of 30 solved, one attempt, no tools.** The model works out the hidden corners too.
+
+The test can catch the error: swapping any two depths (410 swaps) always fails the scorer and always changes the top or
+right view, and the right part built in the reverse order always passes. The control planned for failures, the same
+drawing with depths written out, was not needed.
+
+So the frame is one hard part, not a sign of a general weakness. These drawings are cleaner than the frame: depths
+differ by at least 6 mm in 220 (24 pixels, against 13), and each prism has two depth lines that stand clear of others.
+Small gaps in a crowded drawing are not ruled out.
 
 ## Faults of the tests, not of the model
 
@@ -44,3 +57,4 @@ The generators now refuse the first two kinds. The counts above come from the ta
 
     python scripts/build_limits.py --real <folder of real-*/input.step> --out out      # needs a display, Xvfb is enough
     STEPEDIT_CPU_SECONDS=60 python scripts/score_limits.py --tasks out/tasks-....jsonl --replies replies.jsonl --out scored.jsonl
+    python scripts/check_depth.py out      # after build_limits.py --only depth

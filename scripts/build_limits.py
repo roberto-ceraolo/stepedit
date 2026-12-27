@@ -103,6 +103,25 @@ def marked(folder, out):
     return dict(text=K.TEXT.format(n=k, faces=real.describe(shape)), n_faces=holes, system=SYSTEM.format(more=PART, name="result"), pictures=["shot.png"])
 
 
+def depth(pairs, seed, out):
+    from build123d import Box, Pos, export_step
+    from limits import depth as D
+    from limits.drawing import draw
+    prisms = D.layout(pairs, seed)
+    part = D.build(prisms)
+    solids = part.solids()
+    assert len(solids) == 1 and solids[0].is_valid, len(solids)
+    assert draw(solids[0], out, 78, 0, (1900, 1500)) == "", "crowded"
+    export_step(solids[0], str(out / "target.step"))
+    s = solids[0].bounding_box().size
+    export_step(Pos(s.X / 2, s.Y / 2, s.Z / 2) * Box(s.X, s.Y, s.Z), str(out / "input.step"))
+    faces(out)
+    (out / "truth.json").write_text(json.dumps(prisms))
+    size = f"{s.X:.0f} x {s.Y:.0f} x {s.Z:.0f} (X, Y, Z)"
+    return dict(text=D.TEXT.format(size=size), told=D.told(prisms), n_faces=len(solids[0].faces()),
+                system=SYSTEM.format(more=NEW, name="result"), pictures=["view-front.png", "view-top.png", "view-right.png"])
+
+
 def fit(kind, seed, out):
     from build123d import Compound, export_step
     from limits import fit as F
@@ -162,6 +181,8 @@ def main() -> None:
         jobs += [("drawing", f"drawing80-{f.name[5:13]}", drawing, (str(f),), True) for f in sorted(args.real.glob("real-*"))]
     if "marked" in only:
         jobs += [("marked", f"marked-{f.name[5:13]}", marked, (str(f),)) for f in sorted(args.real.glob("real-*"))]
+    if "depth" in only:
+        jobs += [("depth", f"depth{p}-{k}", depth, (p, k)) for p in (2, 4, 8) for k in range(10)]
     rows = []
     with ProcessPoolExecutor(4) as pool:
         for f in as_completed([pool.submit(one, *j, str(args.out.resolve())) for j in jobs]):
