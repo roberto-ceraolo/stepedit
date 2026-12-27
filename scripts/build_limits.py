@@ -122,6 +122,24 @@ def depth(pairs, seed, out):
                 system=SYSTEM.format(more=NEW, name="result"), pictures=["view-front.png", "view-top.png", "view-right.png"])
 
 
+def dfm(level, seed, out):
+    from build123d import export_step
+    from limits import dfm as D
+    from stepedit import real
+    from stepedit.render import render
+    spec, fixed = D.task(level, seed)
+    part, right = D.build(spec), D.build(spec, fixed)
+    export_step(part.solids()[0], str(out / "input.step"))
+    export_step(right.solids()[0], str(out / "answer.step"))
+    assert D.check(spec, right) is None, D.check(spec, right)
+    assert D.check(spec, part), "the starting part breaks no rule"
+    (out / "spec.json").write_text(json.dumps(spec))
+    render(out / "input.step", out / "input.png")
+    words = f"Faces of the part:\n{real.describe(real.unify(part.solids()[0].wrapped))}\n\n{D.text(spec)}"
+    return dict(text=words, system=SYSTEM.format(more="The part is already loaded as `part`; its code can measure it. " + NEW, name="result"),
+                pictures=["input.png"], broken=D.check(spec, part), obvious=D.check(spec, D.build(spec, D.naive(spec))))
+
+
 def fit(kind, seed, out):
     from build123d import Compound, export_step
     from limits import fit as F
@@ -183,6 +201,8 @@ def main() -> None:
         jobs += [("marked", f"marked-{f.name[5:13]}", marked, (str(f),)) for f in sorted(args.real.glob("real-*"))]
     if "depth" in only:
         jobs += [("depth", f"depth{p}-{k}", depth, (p, k)) for p in (2, 4, 8) for k in range(10)]
+    if "dfm" in only:
+        jobs += [("dfm", f"dfm{p}-{k}", dfm, (p, k)) for p in (1, 2, 3) for k in range(10)]
     rows = []
     with ProcessPoolExecutor(4) as pool:
         for f in as_completed([pool.submit(one, *j, str(args.out.resolve())) for j in jobs]):

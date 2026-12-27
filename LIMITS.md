@@ -4,7 +4,7 @@ Claude Opus 5.6, default effort, December 2026. The tasks were written by a Clau
 as a limit only if the task has a verified solution, it repeats in at least 4 of 5 attempts, it survives
 tools (run code, see the result, never told if it is right), and reading it shows no fault in the task.
 
-## Result: one confirmed failure in 114 usable tasks
+## Result: one confirmed failure in 144 usable tasks
 
 | tasks, one attempt, no tools | solved |
 |---|---|
@@ -17,6 +17,7 @@ tools (run code, see the result, never told if it is right), and reading it show
 | A, harder: 70 to 143 faces | 6 of 7, one more task void |
 | E. fill the 3 holes ringed in red on a screenshot, among 10 to 125 holes | 27 of 27, four more tasks void |
 | F. drawings made to test the one failure: 2, 4 or 8 overlapping pairs of slanted prisms | 30 of 30 |
+| G. DFM repair of milled parts, three levels | 29 of 30 |
 
 - The two failures in the first four rows were slips: repeated five times each, 9 of 10 attempts passed.
 - Passing answers of A, B and D (first level) were compared with the target again by volume, or volume and area;
@@ -45,6 +46,26 @@ So the frame is one hard part, not a sign of a general weakness. These drawings 
 differ by at least 6 mm in 220 (24 pixels, against 13), and each prism has two depth lines that stand clear of others.
 Small gaps in a crowded drawing are not ruled out.
 
+## DFM repair (family G)
+
+A milled block breaks some rules of a short 3-axis shop sheet (corner radius against pocket depth, standard hole
+sizes, hole depth, minimum wall, no undercuts). The model must repair every violation, keep the function and leave the
+rest alone. There is no single right answer: the checker cuts the result at every level and tests rules, function and
+what had to stay.
+
+| level, ten parts each | Opus 5.6, one attempt, no tools |
+|---|---|
+| 1. one broken rule | 9 of 10 |
+| 2. all three kinds; a sharp-cornered insert must still fit, so corners need reliefs, not larger radii | 10 of 10 |
+| 3. the same, with walls so thin that the obvious repair breaks the wall rule | 10 of 10 |
+
+- The one failure is a slip: the pocket was recut at the origin instead of its own place. It was not repeated.
+- Checker: all 30 reference repairs pass, all 30 starting parts fail, and 170 deliberately wrong repairs (moved hole,
+  deeper pocket, raised floor, extra cut, smaller block, insert blocked) are all refused.
+- **The unrepaired part overlaps the repaired one with a mean IoU of 0.997** (lowest 0.992). Volume overlap cannot tell a
+  part a shop can mill from one it cannot.
+- The rules are stated in the prompt and are rules of thumb, not a standard. Assembly (the A in DFMA) is not covered.
+
 ## Faults of the tests, not of the model
 
 - `drawing80-00868681` failed 4 of 5, but the radius of some rounds was not on the drawing. Void. With tools it passed 3 of 3.
@@ -58,3 +79,4 @@ The generators now refuse the first two kinds. The counts above come from the ta
     python scripts/build_limits.py --real <folder of real-*/input.step> --out out      # needs a display, Xvfb is enough
     STEPEDIT_CPU_SECONDS=60 python scripts/score_limits.py --tasks out/tasks-....jsonl --replies replies.jsonl --out scored.jsonl
     python scripts/check_depth.py out      # after build_limits.py --only depth
+    python scripts/check_dfm.py out        # after build_limits.py --only dfm

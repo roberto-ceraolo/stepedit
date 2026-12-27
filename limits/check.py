@@ -44,5 +44,10 @@ def score(task: dict, reply: str, keep: str | None = None) -> dict:
         error = run_edit(code, folder / "input.step", out)
         if error:
             return {"success": False, "error": error}
-        broken = fit.check_bracket(spec, import_step(str(out)).solids()[0])
+        part = import_step(str(out))
+        if spec["kind"] == "dfm":
+            from limits import dfm
+            broken = dfm.check(spec, part)
+        else:
+            broken = fit.check_bracket(spec, part.solids()[0])
         return {"success": broken is None, "error": broken}
